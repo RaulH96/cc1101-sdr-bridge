@@ -28,7 +28,7 @@ env/
 # Generated files (regenerated on each run)
 cc1101_v2_text/diagnostico_senal.png
 
-# Videos — upload these manually as GitHub Release assets (too large for git)
+# Original videos (too large for git — GIF versions are in Resultados/)
 Resultados/*.mp4
 
 # OS

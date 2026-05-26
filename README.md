@@ -16,13 +16,13 @@ Full Python stack: SPI driver, GFSK demodulator, packet decoder, image transmiss
 
 ![Received image](Resultados/imagen_recibida.png)
 
-### Demo videos
-> Videos are attached to the [GitHub Release](../../releases) of this repo.
+### Text transmission demo
 
-| Demo | Description |
-|------|-------------|
-| 📹 PruebaTexto.mp4 | Text transmission — terminal output in real time |
-| 📹 PruebaImagen.mp4 | Image transmission — live reconstruction on screen |
+![Text demo](Resultados/PruebaTexto.gif)
+
+### Image transmission demo — live reconstruction over the air
+
+![Image demo](Resultados/PruebaImagen.gif)
 
 ---
 
@@ -301,6 +301,40 @@ PC demodulation pipeline (receptor.py):
    4 bytes (6.7ms)  2 bytes        1 byte   N≤63   2 bytes
 ```
 
+### Expected terminal output
+
+```
+Pi (transmitting):                 PC (receiving):
+──────────────────                 ───────────────────────────────────
+python3 transmisor.py              python receptor.py
+CC1101 detectado: 0x00 v0x14
+Modo: GFSK @ 433.92 MHz            Escuchando en 433.6428 MHz ...
+TX #1: OK
+TX #2: OK                          [0.82s] PAQUETE #1
+TX #3: OK                            Texto   : 'Hola desde Pi5 Dr. Alfonso'
+                                     Potencia: -4.1 dBFS
+                                     → diagnostico_senal.png guardado
+```
+
+---
+
+## CC1101 registers reference
+
+| Register | Function |
+|----------|----------|
+| FREQ2/1/0 | Carrier frequency |
+| MDMCFG4/3 | RX bandwidth + data rate |
+| MDMCFG2 | Modulation + sync word mode |
+| MDMCFG1/0 | Preamble length + channel spacing |
+| DEVIATN | FSK/GFSK frequency deviation |
+| PKTCTRL0/1 | Packet format |
+| PKTLEN | Fixed packet length |
+| SYNC1/0 | Sync word |
+| ADDR | Node address |
+| AGCCTRL2/1/0 | Automatic gain control |
+| FREND0 | PA table index |
+| IOCFG0/2 | GDO pin function |
+
 ---
 
 ## Troubleshooting
@@ -340,8 +374,3 @@ PC demodulation pipeline (receptor.py):
 | Samples per bit | 208.33 |
 | Clock recovery phases | 16 |
 
----
-
-## License
-
-MIT

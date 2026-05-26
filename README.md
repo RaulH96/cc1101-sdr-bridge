@@ -374,3 +374,10 @@ TX #3: OK                            Texto   : 'Hola desde Pi5 Dr. Alfonso'
 | Samples per bit | 208.33 |
 | Clock recovery phases | 16 |
 
+---
+
+## License
+
+MIT License — Copyright (c) 2026 Luis Raúl Heredia de la Cruz (RaulH96)
+
+See [LICENSE](LICENSE) for full text.

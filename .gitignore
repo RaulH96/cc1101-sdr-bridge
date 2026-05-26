@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# Virtual environments
+venv/
+env/
+.venv/
+.env/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Claude Code internals
+.claude/
+
+# Generated files (regenerated on each run)
+cc1101_v2_text/diagnostico_senal.png
+
+# Videos — upload these manually as GitHub Release assets (too large for git)
+Resultados/*.mp4
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Compiled C extensions
+*.so
+
+# Jupyter
+.ipynb_checkpoints/

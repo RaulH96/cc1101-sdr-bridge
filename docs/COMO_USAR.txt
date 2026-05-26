@@ -1,0 +1,354 @@
+================================================================================
+CÓMO USAR EL PROYECTO CC1101 + RTL-SDR
+================================================================================
+
+Hay dos versiones del código:
+
+  /desktop/rtl_receiver.py    ← Receptor ORIGINAL (versión completa con diagnóstico)
+  /pi/transmit.py             ← Transmisor ORIGINAL (versión completa con opciones)
+
+  /cc1101_v2_text/receptor.py    ← Receptor SIMPLE (todo configurable como variables)
+  /cc1101_v2_text/transmisor.py  ← Transmisor SIMPLE (todo configurable como variables)
+
+================================================================================
+VERSIÓN SIMPLE  (recomendada para uso normal)
+================================================================================
+
+TRANSMISOR — Raspberry Pi
+─────────────────────────
+Archivo: /cc1101_v2_text/transmisor.py
+         (copiar a la Pi junto a /pi/cc1101.py)
+
+1. Editar las variables al inicio del archivo:
+
+     Mensaje        = "Tu mensaje aquí"   ← el texto que quieres enviar
+     FrecuenciaMhz  = 433.92              ← no cambiar (el cristal ajusta a 434.224)
+     IndicePotencia = 5                   ← potencia de TX (0=mínima, 7=máxima)
+     DelaySegundos  = 0.5                 ← segundos entre cada transmisión
+     PinGdo0        = 25                  ← pin GPIO de la Pi (no cambiar si usas
+     PinGdo2        = 24                    el cableado estándar del proyecto)
+
+2. Ejecutar en la Pi:
+
+     python3 transmisor.py
+
+3. Salida esperada:
+
+     CC1101 detectado: partnum=0x00  version=0x14
+     Modo     : GFSK @ 433.92 MHz, 4800 baudios
+     Potencia : índice 5
+     Mensaje  : 'Tu mensaje aquí'  (15 bytes)
+     Hex      : 5475206D656E73616A6520617175ED
+
+     Transmitiendo cada 0.5s... Ctrl+C para parar
+
+       TX #1: OK
+       TX #2: OK
+       TX #3: OK
+       ...
+
+
+RECEPTOR — PC con dongle RTL-SDR
+──────────────────────────────────
+Archivo: /cc1101_v2_text/receptor.py
+
+1. Editar las variables al inicio del archivo:
+
+     FrecuenciaObjetivoHz = 433_842_800   ← frecuencia REAL del CC1101 en Hz
+                                            (medida con --scan del receptor original)
+     GananciaDb           = 20            ← ganancia del dongle (bajar si hay
+                                            saturación, subir si señal muy débil)
+     Mensaje y las demás variables no necesitan cambio para uso normal.
+
+2. Ejecutar en la PC:
+
+     python receptor.py
+
+     (o con Anaconda)
+     & C:\Users\raulm\anaconda3\python.exe receptor.py
+
+3. Salida esperada:
+
+     ==================================================
+       RECEPTOR CC1101 — RTL-SDR
+     ==================================================
+       Frecuencia objetivo : 433.8428 MHz
+       Dongle sintonizado  : 433.6428 MHz
+       Tasa de muestreo    : 1.0 MSps
+       Velocidad           : 4800 baudios
+       Sync word           : D391
+       Ganancia            : 20 dB
+
+       Escuchando... Ctrl+C para parar
+
+     [12.50s] PAQUETE #1
+       Bytes   : 5475206D656E73616A6520617175ED
+       Texto   : 'Tu mensaje aquí'
+       Potencia: -3.5 dBFS
+
+     [13.01s] PAQUETE #2
+       ...
+
+
+================================================================================
+VERSIÓN ORIGINAL  (para diagnóstico y ajuste de parámetros)
+================================================================================
+
+TRANSMISOR ORIGINAL — Raspberry Pi
+────────────────────────────────────
+Archivo: /pi/transmit.py
+
+⚠ EL TRANSMISOR FUNCIONÓ DESDE EL PRIMER DÍA SIN MODIFICACIONES.
+  Todo el trabajo de depuración fue en el receptor (RTL-SDR).
+  El CC1101 confirmado: partnum=0x00 version=0x14 ✓
+
+Comando exacto que se usó durante las pruebas:
+  python3 transmit.py --loop --delay 0.5 "Hola desde Pi5 Dr. Alfonso"
+
+Salida real en la Pi:
+  CC1101 found: partnum=0x00 version=0x14
+  Mode: GFSK @ 433.92 MHz, 4800 baud
+  Output power index: 5
+
+  Transmitting: 'Hola desde Pi5 Dr. Alfonso' (26 bytes)
+  Hex:    486F6C61206465736465205069352044722E20416C666F6E736F
+  Repeat: ∞  Delay: 0.5s  (Ctrl+C to stop)
+    TX #1: OK
+    TX #2: OK
+    TX #3: OK
+    ...
+
+─────────────────────────────────────
+
+Uso básico (transmitir una vez):
+  python3 transmit.py "Hola desde Pi"
+
+Transmitir en bucle continuo (recomendado para pruebas):
+  python3 transmit.py --loop "Hola desde Pi"
+
+Transmitir N veces:
+  python3 transmit.py --repeat 10 "Hola desde Pi"
+
+Cambiar frecuencia:
+  python3 transmit.py --loop --freq 434.3 "Hola"
+
+Cambiar potencia (0=mínima, 7=máxima):
+  python3 transmit.py --loop --power 7 "Hola"
+
+Cambiar delay entre transmisiones:
+  python3 transmit.py --loop --delay 2.0 "Hola"
+
+Cambiar modulación:
+  python3 transmit.py --loop --mode ook "Hola"   ← OOK (encendido/apagado)
+  python3 transmit.py --loop --mode fsk "Hola"   ← 2-FSK sin suavizado gaussiano
+  python3 transmit.py --loop --mode gfsk "Hola"  ← GFSK (predeterminado)
+
+Todos los parámetros disponibles:
+  python3 transmit.py --help
+
+  --message     Texto a transmitir (obligatorio, sin guión)
+  --mode        Modulación: gfsk (pred.) / ook / fsk
+  --freq        Frecuencia MHz (pred. 433.92)
+  --power       Potencia índice 0–7 (pred. 5 ≈ 0 dBm)
+  --repeat      Número de transmisiones (pred. 1)
+  --loop        Transmitir infinitamente (mismo que --repeat 0)
+  --delay       Segundos entre TX (pred. 0.5)
+  --gdo0        Pin GPIO GDO0 (pred. 25)
+  --gdo2        Pin GPIO GDO2 (pred. 24)
+
+
+RECEPTOR ORIGINAL — PC con dongle RTL-SDR
+──────────────────────────────────────────
+Archivo: /desktop/rtl_receiver.py
+
+Comando base:
+  python rtl_receiver.py --freq 434.2238 --gain 20
+
+Todos los parámetros disponibles:
+
+  --freq MHZS        Frecuencia objetivo en MHz (pred. 433.92)
+                     Usar la frecuencia REAL medida con --scan
+
+  --gain DB          Ganancia del dongle en dB, o 'auto' (pred. auto)
+                     Recomendado: 20 dB. Bajar si la potencia llega a -3 dBFS
+
+  --mode MODO        Modulación: gfsk (pred.) / ook / fsk
+
+  --rate BAUDIOS     Velocidad en baudios (pred. 4800)
+
+  --sync HEX         Sync word en hexadecimal (pred. D391)
+
+  --bw HZ            Ancho de banda del filtro en Hz (pred. 200000 = ±100 kHz)
+                     Bajar a 100000 si hay interferencias muy cercanas
+                     Subir a 400000 si el CC1101 tiene mucho error de frecuencia
+
+  --offset HZ        Offset adicional de frecuencia en Hz (pred. 0)
+
+  --verbose          Mostrar diagnóstico detallado de cada bloque
+                     Útil para ver pre_err, sw_err, CRC pass/fail
+
+  --count N          Parar después de N paquetes recibidos
+
+  --timeout SEG      Parar después de N segundos
+
+MODOS ESPECIALES:
+
+  --scan
+    Muestra el espectro de frecuencias alrededor del objetivo.
+    Usar para encontrar la frecuencia real del CC1101.
+
+    Ejemplo:
+      python rtl_receiver.py --freq 433.92 --scan
+
+    → Muestra un gráfico. El pico es la frecuencia real del CC1101.
+    → Anotar esa frecuencia y usarla como --freq en el modo normal.
+    → Típico error de cristal: el CC1101 aparece ~76 kHz abajo de lo configurado.
+
+  --plot-burst
+    Captura el bloque de mayor señal durante 10 segundos y muestra
+    un diagnóstico visual de 4 paneles:
+      - Espectro IQ: confirma que la señal está en la frecuencia correcta
+      - Envolvente de potencia: muestra la forma del burst del paquete
+      - Salida del discriminador FM: verifica que la señal es GFSK
+      - Histograma FM: bimodal = GFSK confirmado / gaussiano = ruido
+
+    Ejemplo:
+      python rtl_receiver.py --freq 434.2238 --gain 20 --plot-burst
+
+    (mantener la Pi transmitiendo en --loop mientras se ejecuta)
+
+  --gain-sweep
+    Prueba las ganancias 0, 10, 20, 30, 40, 50 dB automáticamente.
+    Reporta para cada una: potencia en banda, desviación FM y
+    porcentaje bimodal. Ayuda a elegir la ganancia óptima.
+
+    Ejemplo:
+      python rtl_receiver.py --freq 434.2238 --gain-sweep
+
+    Salida:
+       Gain   InBandPwr    FM std   Bimodal%  Note
+      -------------------------------------------------------
+          0        -9.7    0.1065        55%  GFSK-like
+         10        -9.6    0.1003        54%  GFSK-like
+         20       -30.9    0.1021        53%  GFSK-like   ← elegir el mayor Bimodal%
+         ...                                               con potencia entre -3 y -15 dBFS
+
+
+================================================================================
+CÓMO ENCONTRAR LA FRECUENCIA REAL DEL CC1101
+================================================================================
+
+Todos los módulos CC1101 tienen un pequeño error en su cristal interno.
+Si configuras 433.92 MHz, el módulo puede estar transmitiendo en 433.843 MHz
+(error típico: ±200 partes por millón = ±86 kHz a 433 MHz).
+
+⚠ IMPORTANTE: si el receptor no recibe paquetes aunque la Pi esté transmitiendo,
+  casi siempre es porque el receptor está sintonizado en la frecuencia equivocada.
+  Usa el procedimiento de scan a continuación para encontrar la frecuencia real.
+
+─────────────────────────────────────
+PROCEDIMIENTO COMPLETO (paso a paso)
+─────────────────────────────────────
+
+PASO 1 — Iniciar la transmisión en la Pi (dejar corriendo):
+
+  python3 transmit.py --loop --delay 0.5 "test"
+
+PASO 2 — En la PC, hacer el scan (desde la carpeta /desktop/):
+
+  cd D:\claudecode\cc1101\desktop
+  python rtl_receiver.py --freq 433.92 --scan
+
+  Salida real de este proyecto:
+    Peak: 433.8428 MHz  (50.4 dB)
+    → El CC1101 está transmitiendo en 433.8428 MHz
+      aunque estaba configurado en 433.92 MHz.
+
+PASO 3 — Usar esa frecuencia en el receptor:
+
+  python rtl_receiver.py --freq 433.8428 --gain 20
+
+  Si funciona, deberías ver:
+    [2.50s] PAQUETE #1
+      Bytes   : 74657374
+      Texto   : 'test'
+      Potencia: -5.2 dBFS
+
+PASO 4 — Actualizar el valor en receptor.py (versión simple):
+
+  Abrir /cc1101_v2_text/receptor.py y cambiar la línea:
+    FrecuenciaObjetivoHz = 433_842_800   ← poner los Hz del pico del scan
+
+─────────────────────────────────────
+VALORES DE ESTE PROYECTO (ya medidos)
+─────────────────────────────────────
+
+  CC1101 configurado en 433.92 MHz → transmite real en 433.8428 MHz
+  Error de cristal: −178 ppm (el módulo va ~77 kHz más bajo de lo configurado)
+
+  Comandos que funcionan:
+
+    Pi:  python3 transmit.py --loop --delay 0.5 "Hola desde Pi5 Dr. Alfonso"
+    PC:  python rtl_receiver.py --freq 433.8428 --gain 20
+
+─────────────────────────────────────
+SI EL SCAN NO MUESTRA UN PICO CLARO
+─────────────────────────────────────
+
+  1. Verificar que la Pi está transmitiendo (debe mostrar TX #1: OK, TX #2: OK...)
+  2. Acercar la Pi al dongle RTL-SDR (distancia máxima ~3 metros sin antena)
+  3. Subir la potencia en la Pi: python3 transmit.py --loop --power 7 "test"
+  4. Ampliar el rango de búsqueda probando otras frecuencias:
+       python rtl_receiver.py --freq 434.0 --scan
+       python rtl_receiver.py --freq 434.5 --scan
+
+
+================================================================================
+DEPENDENCIAS Y REQUISITOS
+================================================================================
+
+PC (Windows)
+  Python 3.10+
+  pip install pyrtlsdr numpy scipy matplotlib
+
+  Además, instalar driver WinUSB para el dongle RTL-SDR:
+    1. Descargar Zadig (zadig.akeo.ie)
+    2. Conectar el dongle
+    3. En Zadig: seleccionar "Bulk-In, Interface (Interface 0)"
+    4. Instalar driver: WinUSB
+
+Raspberry Pi
+  sudo raspi-config → Interface Options → SPI → Habilitar
+  pip install spidev RPi.GPIO
+
+  Cableado CC1101 → Pi (SPI0):
+    VCC  → Pin 1  (3.3V)
+    GND  → Pin 6  (GND)
+    MOSI → Pin 19 (GPIO 10, SPI0 MOSI)
+    MISO → Pin 21 (GPIO 9,  SPI0 MISO)
+    SCK  → Pin 23 (GPIO 11, SPI0 SCLK)
+    CSN  → Pin 24 (GPIO 8,  SPI0 CE0)
+    GDO0 → Pin 22 (GPIO 25)
+    GDO2 → Pin 18 (GPIO 24)
+
+
+================================================================================
+VALORES DE REFERENCIA PARA DIAGNÓSTICO
+================================================================================
+
+Potencia recibida (campo "Power" o "Potencia"):
+  -3  a  -7 dBFS  → señal fuerte, ideal
+  -8  a -15 dBFS  → señal normal, funciona bien
+  -16 a -20 dBFS  → señal débil, puede haber errores
+  menor de -20    → probablemente solo ruido
+
+CRC en modo --verbose:
+  CRC_OK           → paquete válido, datos correctos
+  CRC_FAIL         → datos con errores o falso positivo (se descarta)
+
+Ganancia del dongle (--gain):
+  Si la potencia llega a -3 dBFS → saturación, bajar ganancia
+  Si la potencia es -20 dBFS o menos → subir ganancia
+  Rango ideal: -5 a -10 dBFS con la Pi transmitiendo
+
+================================================================================

@@ -1,0 +1,404 @@
+================================================================================
+DOCUMENTACIÓN DEL PROYECTO: CC1101 + RTL-SDR
+Comunicación inalámbrica: Raspberry Pi 5 → PC con dongle SDR
+================================================================================
+
+FECHA: 2026-05-18
+ESTADO: FUNCIONANDO — decodifica correctamente "Hola desde Pi5 Dr. Alfonso"
+
+================================================================================
+¿QUÉ HACE ESTE PROYECTO?
+================================================================================
+
+Una Raspberry Pi 5 tiene conectado un módulo de radio CC1101 (un chip chino
+barato de Texas Instruments). Ese chip transmite mensajes de texto por el aire
+a 433 MHz, que es una frecuencia libre en la que también trabajan mandos de
+garage, sensores de temperatura, alarmas, etc.
+
+En la PC de escritorio hay conectado un dongle RTL-SDR (el "palito USB azul"
+típico que cuesta ~10 dólares, con chip RTL2832U). Este dongle puede "escuchar"
+señales de radio y pasarlas a la computadora como números.
+
+El objetivo: transmitir un mensaje de texto desde la Pi y recibirlo en la PC.
+
+
+================================================================================
+COMPONENTES DE HARDWARE
+================================================================================
+
+RASPBERRY PI 5
+  → Conectada por SPI (un protocolo de comunicación entre chips) al CC1101
+  → Pines usados: GPIO 8 (CS), GPIO 10 (datos salida), GPIO 9 (datos entrada),
+                  GPIO 11 (reloj), GPIO 25 (GDO0), GPIO 24 (GDO2)
+
+MÓDULO CC1101
+  → Chip de radio de Texas Instruments
+  → Frecuencia configurada: 433.92 MHz (pero su cristal interno tiene un error
+    de -176 partes por millón, lo que desplaza la señal real a 434.224 MHz)
+  → Modulación: GFSK (explicada abajo)
+  → Velocidad: 4800 bits por segundo
+  → Potencia de transmisión: configurable del -30 dBm al +10 dBm
+
+DONGLE RTL-SDR (RTL2832U con sintonizador Rafael Micro R820T/2)
+  → Recibe señales de radio y las convierte en pares de números I/Q (explicados
+    abajo) a 1,000,000 muestras por segundo
+  → Rango de frecuencias: ~24 MHz a 1766 MHz
+  → Costo: ~10 dólares
+
+
+================================================================================
+GLOSARIO DE TÉRMINOS TÉCNICOS
+================================================================================
+
+MODULACIÓN
+  En radio no puedes simplemente "enviar un 1 o un 0 por el aire". Necesitas
+  modificar una onda de radio para codificar la información. Eso se llama
+  modulación. Hay varias formas:
+
+  FSK (Frequency Shift Keying = "cambio de frecuencia")
+    → Para transmitir un "1" subes un poco la frecuencia
+    → Para transmitir un "0" la bajas un poco
+    → El receptor detecta si la frecuencia subió o bajó
+
+  GFSK (Gaussian FSK)
+    → Igual que FSK pero los cambios de frecuencia son suaves (curva gaussiana)
+      en vez de abruptos. Esto reduce la interferencia con otros canales.
+    → Es lo que usa el CC1101 en este proyecto.
+
+  OOK (On-Off Keying = "encendido-apagado")
+    → Para transmitir un "1" enciendes la señal
+    → Para transmitir un "0" apagas la señal
+    → Es lo que usan los mandos de garage y sensores de temperatura baratos.
+
+MHz (Megahertz)
+  → Millones de ciclos por segundo. 433 MHz = 433 millones de oscilaciones
+    por segundo. Es solo la "frecuencia de portadora", como la estación de FM
+    que sintonizas. Los datos van encima de esa frecuencia.
+
+dBm y dBFS
+  → dBm: potencia de la señal. 0 dBm = 1 miliWatt. +10 dBm = 10 mW.
+    -30 dBm = muy débil. Los números negativos son señales débiles.
+  → dBFS: "dB Full Scale" = qué tan cerca está la señal de saturar el receptor.
+    -3 dBFS = casi al máximo (puede distorsionarse). -25 dBFS = muy baja (ruido).
+
+PPM (Parts Per Million = partes por millón)
+  → Error de frecuencia de un cristal. -176 ppm a 433.92 MHz significa que
+    la frecuencia real es 433.92 - (433.92 × 0.000176) = 433.843 MHz.
+    Todos los cristales tienen este tipo de error.
+
+SPI (Serial Peripheral Interface)
+  → Protocolo para comunicar dos chips usando 4 cables: reloj, datos-salida,
+    datos-entrada, y selección. Es como un diálogo: uno habla y el otro escucha
+    al ritmo de un "metrónomo" (el reloj).
+
+PREAMBLE (preámbulo)
+  → Antes de enviar el mensaje, el CC1101 envía unos bits de "calentamiento":
+    10101010101010101010101010101010 (32 bits alternados)
+    Esto le da al receptor tiempo para sincronizar su reloj con el transmisor.
+
+SYNC WORD (palabra de sincronización)
+  → Después del preámbulo, se envía una secuencia fija conocida: 0xD391
+    (en binario: 1101001110010001). El receptor busca exactamente esta secuencia
+    para saber dónde empieza el mensaje real.
+
+CRC (Cyclic Redundancy Check = verificación de redundancia cíclica)
+  → Es como un "número de control" que se calcula del mensaje antes de enviarlo.
+    Al recibirlo, se recalcula. Si coincide: el mensaje llegó sin errores.
+    Si no coincide: hubo errores o el "paquete" es basura.
+    El CC1101 agrega automáticamente 2 bytes de CRC al final de cada paquete.
+
+IQ (In-phase / Quadrature)
+  → El SDR no te da directamente la señal de radio. Te da dos números por muestra:
+    I = componente "coseno" de la señal
+    Q = componente "seno" de la señal
+    Juntos representan la señal compleja completa (amplitud + fase).
+    De los datos IQ puedes extraer frecuencia, fase y amplitud.
+
+DISCRIMINADOR FM
+  → Algoritmo que toma los datos IQ y calcula la frecuencia instantánea en
+    cada momento. Para GFSK: cuando la señal está en +20 kHz da un número
+    positivo; cuando está en -20 kHz da un número negativo. Así recuperas los bits.
+
+FILTRO PASABANDA
+  → Deja pasar solo las señales dentro de un rango de frecuencias.
+    Ejemplo: ±100 kHz alrededor de 434.224 MHz. Rechaza todo lo demás.
+    Sirve para eliminar mandos a distancia y sensores en frecuencias cercanas.
+
+CLOCK RECOVERY (recuperación de reloj)
+  → El transmisor envía bits a 4800 por segundo. El receptor muestrea a
+    1,000,000 por segundo. La recuperación de reloj determina qué muestra
+    de las 208 disponibles por bit corresponde al "centro" del bit, donde
+    el valor es más confiable.
+
+OVERLAP BUFFER (buffer de solapamiento)
+  → El receptor procesa bloques de audio de 150 ms. Un paquete puede empezar
+    al final de un bloque y terminar al principio del siguiente.
+    El overlap guarda el final del bloque anterior y lo pega al inicio del
+    siguiente para no perder paquetes que caen en la frontera.
+
+FILTFILT (filtro bidireccional)
+  → Un filtro digital normal introduce un retardo. FILTFILT aplica el filtro
+    dos veces: hacia adelante y hacia atrás en el tiempo, lo que cancela el
+    retardo. Crítico aquí porque el preámbulo (6.7 ms) es corto y un filtro
+    con retardo lo distorsiona antes de que llegue el sync word.
+
+
+================================================================================
+ESTRUCTURA DEL PAQUETE CC1101
+================================================================================
+
+Lo que viaja por el aire para cada mensaje:
+
+  [PREÁMBULO]  [SYNC]  [LONGITUD]  [DATOS]        [CRC]
+  0xAAAAAAAA   0xD391  0x1A (26)   "Hola desde..." 2 bytes
+
+  Preámbulo : 4 bytes = 32 bits alternados 10101010...  (6.7 ms a 4800 bps)
+  Sync word : 2 bytes = 0xD391 fijo                     (3.3 ms)
+  Longitud  : 1 byte  = número de bytes del mensaje     (1.7 ms)
+  Datos     : N bytes = el mensaje en UTF-8              (variable)
+  CRC       : 2 bytes = verificación calculada por chip  (3.3 ms)
+
+  Total para "Hola desde Pi5 Dr. Alfonso" (26 bytes): ~44 ms de transmisión
+
+
+================================================================================
+PROBLEMAS QUE HUBO (Y CÓMO SE RESOLVIERON)
+================================================================================
+
+------------------------------------------------------------------------
+PROBLEMA 1: El spike de DC del RTL-SDR encima de la señal
+------------------------------------------------------------------------
+
+QUÉ ES:
+  El RTL-SDR tiene un defecto de diseño conocido: siempre produce una señal
+  espuria (falsa) exactamente en su frecuencia central. Es como si tu micrófono
+  siempre emitiera un zumbido en la nota exacta que intentas grabar.
+
+POR QUÉ CAUSABA PROBLEMAS:
+  El programa sintonizaba el dongle a 434.2238 MHz (la frecuencia del CC1101).
+  El spike de DC caía exactamente sobre la señal útil. Al intentar demodular,
+  ese zumbido se mezclaba con la señal y causaba bits incorrectos.
+
+SOLUCIÓN IMPLEMENTADA:
+  El dongle ahora se sintoniza a 434.0238 MHz (200 kHz por debajo del objetivo).
+  La señal del CC1101 aparece entonces en el offset +200 kHz del dongle.
+  El software hace un desplazamiento de frecuencia digital para mover la señal
+  a donde el algoritmo la espera. El spike de DC queda a 200 kHz de distancia,
+  lejos de la señal de interés.
+
+  Código: freq_shift(iq, DC_OFFSET_HZ=200_000, fs)
+
+
+------------------------------------------------------------------------
+PROBLEMA 2: El selector de "mejor bloque" elegía el dispositivo equivocado
+------------------------------------------------------------------------
+
+QUÉ ES:
+  El modo --plot-burst captura el bloque de 150 ms con mayor potencia en 10
+  segundos, para analizar visualmente qué está pasando. La idea era capturar
+  el momento en que el CC1101 transmite.
+
+POR QUÉ CAUSABA PROBLEMAS:
+  En 433 MHz hay muchos otros dispositivos: estaciones meteorológicas,
+  sensores de temperatura, mandos de garage. Algunos transmiten con mucha
+  más potencia que el CC1101 (que tiene solo unos miliWatts). El algoritmo
+  medía la potencia de TODO el espectro (sin filtrar), y el dispositivo más
+  potente "ganaba" la selección aunque no fuera el CC1101.
+  Resultado: el diagnóstico mostraba la señal de una estación meteorológica,
+  no del CC1101. El FM discriminator veía OOK en vez de GFSK → puro ruido.
+
+SOLUCIÓN IMPLEMENTADA:
+  Ahora se aplica primero el filtro pasabanda (±100 kHz alrededor de
+  434.224 MHz) y luego se mide la potencia. Solo cuenta la energía dentro
+  de la banda del CC1101. Dispositivos en otras frecuencias no afectan
+  la selección.
+
+  Código: inband_power_db(iq, bw_hz=200_000, fs, dc_offset_hz)
+
+
+------------------------------------------------------------------------
+PROBLEMA 3: El threshold del preámbulo era demasiado estricto
+------------------------------------------------------------------------
+
+QUÉ ES:
+  Para confirmar que el sync word encontrado (0xD391) es el real y no una
+  coincidencia, el decodificador verifica los 16 bits anteriores. Esos bits
+  deberían ser el preámbulo 0xAAAA = 1010101010101010. Si hay demasiados
+  errores, se descarta.
+
+POR QUÉ CAUSABA PROBLEMAS:
+  La recuperación de reloj (clock recovery) prueba 16 fases diferentes,
+  espaciadas uniformemente en el período de un bit (208 muestras).
+  El problema: las 16 fases se calculan desde el inicio del buffer de datos
+  (muestra 0), no desde el inicio del burst del CC1101. El burst puede empezar
+  en cualquier momento dentro de las 150 ms del bloque.
+
+  Consecuencia: cuando el burst empieza a los 40 ms del bloque (por ejemplo),
+  la fase 0 puede caer exactamente en las TRANSICIONES de bit del preámbulo
+  en vez de en el CENTRO de cada bit. En las transiciones el FM discriminator
+  da valores cercanos a cero (ambiguo), resultando en bits aleatorios.
+  Para un preámbulo 1010101010101010, cada bit es una transición, entonces
+  la fase 0 daba ~50% de error en el preámbulo → pre_err = 6/16 bits.
+
+  El threshold era ≤4 errores. Con 6 errores: rechazado.
+  La fase correcta (la que muestrea en los centros) no llegaba a intentarse
+  porque el loop busca fase 0 primero, no encuentra nada, y cae a fases
+  posteriores que en algunos casos encontraban falsos positivos.
+
+SOLUCIÓN IMPLEMENTADA:
+  Se sube el threshold de 4 a 7 errores en 16 bits. Con pre_err=6 el
+  sync real ahora pasa. La fase 0 decodifica el paquete correcto antes
+  de que ninguna otra fase tenga oportunidad de generar un falso positivo.
+
+  Código: pre_thresh = 7  (en decode_packet)
+
+
+------------------------------------------------------------------------
+PROBLEMA 4: Sin verificación de integridad → falsos positivos de ruido
+------------------------------------------------------------------------
+
+QUÉ ES:
+  Sin CRC, el decodificador aceptaba cualquier secuencia de bits que tuviera
+  el formato correcto: sync word + byte de longitud válido (1-63) + suficientes
+  bytes para completar el mensaje.
+
+POR QUÉ CAUSABA PROBLEMAS:
+  Por pura estadística, en un bloque de 1436 bits aleatorios (ruido), de vez
+  en cuando aparece una secuencia que "parece" un paquete: el sync word
+  0xD391 aparece con ≤1 bit de error, los 16 bits antes parecen preámbulo,
+  y el byte de longitud decodifica como un número entre 1 y 63.
+  El resultado era paquetes completamente inventados con datos binarios basura:
+      PACKET: Bytes (12): 70FE8F2632DF8587BCA5F9A4  (ruido puro)
+
+SOLUCIÓN IMPLEMENTADA:
+  Se verifica el CRC de 16 bits que el CC1101 agrega automáticamente a cada
+  paquete. El CRC es un "número de control" calculado del mensaje. Si el
+  paquete recibido tiene 1 bit incorrecto, el CRC no coincide.
+  Probabilidad de falso positivo que pase el CRC: 1/65536 ≈ 0.0015%.
+
+  Código: cc1101_crc(bytes([pkt_len]) + data)  con polinomio 0x8005
+
+  Además se agregó un "power gate": si la potencia del bloque es menor a
+  -18 dBFS, se salta el procesamiento completo. Los bloques de solo ruido
+  están en -24 a -27 dBFS, los bloques con el CC1101 están en -3 a -7 dBFS.
+
+
+========================================================================
+FLUJO COMPLETO ACTUAL (POR QUÉ FUNCIONA)
+========================================================================
+
+PASO 1 — CAPTURA DE SEÑAL
+  El RTL-SDR escucha a 434.0238 MHz (200 kHz abajo del CC1101).
+  Captura 149,504 muestras IQ cada 150 ms.
+  Cada muestra IQ es un par de números que describe la señal en ese instante.
+
+PASO 2 — POWER GATE
+  Se calcula la potencia promedio del bloque.
+  Si está bajo -18 dBFS: silencio, no hay transmisión → se salta todo.
+  Si está sobre -18 dBFS: puede haber un paquete → continuar.
+
+PASO 3 — OVERLAP BUFFER
+  Se pegan los últimos 156 ms del bloque anterior al inicio del actual.
+  Esto evita perder paquetes que caigan en la frontera entre dos bloques.
+  Buffer total de análisis: 156 + 150 = 306 ms.
+
+PASO 4 — PREPARACIÓN DE LA SEÑAL IQ
+  a) remove_dc: se resta la media del bloque para eliminar offset de DC.
+  b) freq_shift: se desplaza la señal -200 kHz para centrarla en DC.
+     (La señal del CC1101 estaba a +200 kHz del centro del dongle.)
+  c) complex_lowpass: filtro pasabanda de ±100 kHz.
+     Rechaza mandos de garage, sensores meteorológicos, etc.
+
+PASO 5 — FM DISCRIMINATOR
+  Calcula la frecuencia instantánea de la señal IQ filtrada.
+  Para GFSK a ±20 kHz de desviación con 1 MHz de muestreo:
+    Bit "1" → salida ≈ +0.1257 radianes
+    Bit "0" → salida ≈ -0.1257 radianes
+  Fórmula: angle( iq[n] × conj(iq[n-1]) )
+
+PASO 6 — FILTRO DE FRECUENCIA DE BIT
+  Filtro paso bajo a 5,280 Hz (= 1.1 × 4800 baud).
+  Suaviza la salida del discriminador FM.
+
+PASO 7 — ELIMINACIÓN DE OFFSET DE FRECUENCIA (DC BLOCK)
+  El CC1101 puede tener un pequeño offset de frecuencia real vs la frecuencia
+  configurada. Eso aparece como un valor medio no-cero en la salida del
+  discriminador FM (todos los bits parecen tendencia hacia positivo o negativo).
+  filtfilt bidireccional con alfa=0.9999 lo elimina sin introducir retardo.
+
+PASO 8 — RECUPERACIÓN DE RELOJ (16 FASES)
+  Con 208 muestras por bit y 16 fases, se generan 16 secuencias de bits
+  posibles, cada una con una alineación temporal diferente (13 muestras de
+  diferencia entre fases).
+  Una de las 16 fases muestrea cerca del centro de cada bit → mejor calidad.
+
+PASO 9 — BÚSQUEDA DE SYNC WORD + DECODIFICACIÓN
+  Para cada una de las 16 fases, se hace lo siguiente:
+  a) Escanear todos los bits buscando el patrón 0xD391 (≤1 bit de error).
+  b) Si se encuentra: verificar que los 16 bits anteriores parecen preámbulo
+     0xAAAA (≤7 errores de 16 bits).
+  c) Si pasa: leer el byte de longitud (debe ser 1-63).
+  d) Si pasa: leer los bytes de datos + 2 bytes de CRC.
+  e) Calcular CRC esperado y comparar con el recibido.
+  f) Si CRC coincide: paquete válido → devolver datos.
+  Se usa la PRIMERA fase que produzca un CRC válido.
+
+PASO 10 — PRESENTACIÓN
+  Se convierte los bytes de datos a texto UTF-8 y se imprime:
+    [279.17s] *** PACKET #198 ***
+      Text: 'Hola desde Pi5 Dr. Alfonso'
+      Power: -2.9 dBFS
+
+
+========================================================================
+PARÁMETROS DEL SISTEMA
+========================================================================
+
+TRANSMISOR (Raspberry Pi 5 + CC1101)
+  Frecuencia nominal:    433.920 MHz
+  Frecuencia real:       434.224 MHz  (error de cristal: -176 ppm)
+  Modulación:            GFSK, BT=0.5
+  Velocidad:             4800 bits/segundo
+  Desviación:            ±20 kHz
+  Preámbulo:             4 bytes (0xAAAAAAAA)
+  Sync word:             0xD391
+  Longitud de paquete:   Variable (hasta 63 bytes de datos)
+  CRC:                   16 bits, polinomio 0x8005, habilitado
+  Whitening:             Deshabilitado
+  Potencia de TX:        ~0 dBm (índice 5 en PA_TABLE)
+
+RECEPTOR (PC + RTL-SDR)
+  Frecuencia de sintonía: 434.0238 MHz  (200 kHz abajo del objetivo)
+  Tasa de muestreo:       1,000,000 muestras/segundo
+  Gain:                   ~20 dB (manual para evitar saturación)
+  Ancho de banda filtro:  ±100 kHz
+  Tamaño de bloque:       149,504 muestras = 150 ms
+  Overlap buffer:         156,000 muestras = 156 ms
+  Threshold de potencia:  -18 dBFS (power gate)
+  Fases de reloj:         16
+  Threshold preámbulo:    7 errores de 16 bits
+  CRC:                    Verificado
+
+ARCHIVOS DEL PROYECTO
+  pi/cc1101.py      → Driver SPI completo del CC1101 (todos los registros)
+  pi/transmit.py    → Script de transmisión con modo loop continuo
+  pi/receive.py     → Script de recepción Pi-a-Pi
+  desktop/rtl_receiver.py → Receptor RTL-SDR con demodulación GFSK completa
+
+COMANDOS DE USO
+  En la Pi (transmitir en bucle continuo):
+    python3 transmit.py --loop --delay 0.5 "Tu mensaje aquí"
+
+  En la PC (recibir):
+    python rtl_receiver.py --freq 434.2238 --gain 20
+
+  En la PC (escanear espectro para encontrar la frecuencia exacta):
+    python rtl_receiver.py --freq 434.2238 --scan
+
+  En la PC (diagnóstico visual avanzado):
+    python rtl_receiver.py --freq 434.2238 --gain 20 --plot-burst
+
+  En la PC (encontrar la ganancia óptima del dongle):
+    python rtl_receiver.py --freq 434.2238 --gain-sweep
+
+========================================================================

@@ -30,6 +30,7 @@ cc1101_v2_text/diagnostico_senal.png
 
 # Original videos (too large for git — GIF versions are in Resultados/)
 Resultados/*.mp4
+Resultados/convertir_gif.py
 
 # OS
 .DS_Store
